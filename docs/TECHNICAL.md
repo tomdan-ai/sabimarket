@@ -94,8 +94,8 @@ Indexes are declared in the schemas and built at boot (`autoIndex: true`), which
 2. **Build phase:** use the free test number Meta creates. It can message at most 5 pre-verified recipient numbers (you, a co-dev, 2 vendors, 1 buyer).
 3. **Pilot phase:** add a real business number (it must receive Meta's verification code by SMS or call and must not be registered in a normal WhatsApp app). Meta charges nothing for the number itself, only per-message fees. Test whether a Gramvoice virtual number receives the code before considering Twilio. Business verification and display-name approval take days, so start early.
 4. Create a **system user** and generate a permanent access token with `whatsapp_business_messaging` and `whatsapp_business_management`. Do not use the 24-hour temporary token in production.
-5. Set the webhook: callback URL `https://<your-domain>/webhooks/whatsapp`, verify token = your `WHATSAPP_VERIFY_TOKEN`, subscribe to the `messages` field.
-6. Webhooks need a public HTTPS URL. For local work use a tunnel (for example `cloudflared` or `ngrok`).
+5. Set the webhook callback URL to `https://<your-domain>/webhooks/whatsapp`, use the same value as `WHATSAPP_VERIFY_TOKEN` for Meta's verify token, and subscribe to the `messages` field.
+6. For local testing, use the ngrok setup in §8. The tunnel URL changes when ngrok restarts, so update Meta's callback URL each time unless you have a reserved ngrok domain.
 7. Switch the app to Live mode (needs a privacy policy URL) so people outside the allowlist can message the number.
 
 Twilio (only if Meta direct is impossible): billing is on top of Meta's fees; trial accounts are believed to be limited to the sandbox and need an upgrade to register a production sender. **Verify on Twilio's site before relying on this.**
@@ -132,8 +132,26 @@ curl localhost:3000/health   # {"status":"ok"}
 curl localhost:3000/ready    # {"status":"ok"} when MongoDB answers a ping
 ```
 
+### Receive Meta webhooks locally
+
+1. Install the ngrok CLI using [ngrok's official setup instructions](https://ngrok.com/download), then authenticate it with the token from your ngrok dashboard:
+
+   ```bash
+   ngrok config add-authtoken <YOUR_NGROK_AUTHTOKEN>
+   ```
+
+   Keep this token private; do not put it in `.env` or commit it.
+2. Start the app with `pnpm start:dev` and confirm MongoDB is ready at `http://localhost:3000/ready`.
+3. In a second terminal run `pnpm tunnel`. Leave it running; copy the HTTPS forwarding URL it prints.
+4. In Meta's App Dashboard, open WhatsApp > Configuration and set the callback URL to `<NGROK_HTTPS_URL>/webhooks/whatsapp`, the verify token to the exact `WHATSAPP_VERIFY_TOKEN` value from `.env`, and subscribe to `messages`.
+5. Complete Meta's verification prompt. It calls the GET endpoint; subsequent signed POST deliveries are validated and saved to MongoDB's inbox.
+
+The callback must use the current tunnel URL. If you change the app's port from 3000, run `ngrok http <PORT>` directly instead of `pnpm tunnel`. Stop the tunnel with Ctrl+C when finished.
+
 Verify the handshake:
 `curl "localhost:3000/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=<token>&hub.challenge=123"` returns `123`.
+
+The webhook currently stores inbound messages; automated replies and inbox processing are not implemented yet.
 
 There are no SQL migrations. Schema changes are code changes; backfill existing documents with a one-off script when a field becomes required.
 

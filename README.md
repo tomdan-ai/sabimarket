@@ -12,6 +12,11 @@ cp .env.example .env        # fill in every value; the app refuses to boot other
 pnpm start:dev
 ```
 
+For local Meta webhook testing, install and authenticate the ngrok CLI, then run
+`pnpm tunnel` in a second terminal. In Meta's WhatsApp webhook configuration,
+use the ngrok HTTPS URL with `/webhooks/whatsapp` appended. See
+[docs/TECHNICAL.md](docs/TECHNICAL.md#8-run-locally) for the full setup.
+
 Checks: `pnpm test`, `pnpm lint`, `pnpm build`. Liveness `GET /health`, readiness `GET /ready`.
 
 ## Status
