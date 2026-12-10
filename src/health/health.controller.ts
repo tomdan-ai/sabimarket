@@ -1,11 +1,12 @@
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
+import { InjectConnection } from '@nestjs/mongoose';
 import { SkipThrottle } from '@nestjs/throttler';
-import { DataSource } from 'typeorm';
+import type { Connection } from 'mongoose';
 
 @Controller()
 @SkipThrottle()
 export class HealthController {
-  constructor(private readonly db: DataSource) {}
+  constructor(@InjectConnection() private readonly connection: Connection) {}
 
   /** Liveness: the process is up. Never touches the database. */
   @Get('health')
@@ -13,14 +14,15 @@ export class HealthController {
     return { status: 'ok' };
   }
 
-  /** Readiness: the database answers. */
+  /** Readiness: the database answers a ping. */
   @Get('ready')
   async ready() {
     try {
-      await this.db.query('SELECT 1');
+      await this.connection.db?.admin().ping();
     } catch {
       throw new ServiceUnavailableException();
     }
+    if (!this.connection.db) throw new ServiceUnavailableException();
     return { status: 'ok' };
   }
 }

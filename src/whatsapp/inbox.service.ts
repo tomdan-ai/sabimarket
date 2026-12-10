@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { InboundMessage } from './inbound-message.entity.js';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { InboundMessage } from './inbound-message.schema.js';
 import type { WebhookPayload } from './webhook.schema.js';
 
 @Injectable()
@@ -9,14 +9,14 @@ export class InboxService {
   private readonly logger = new Logger(InboxService.name);
 
   constructor(
-    @InjectRepository(InboundMessage)
-    private readonly messages: Repository<InboundMessage>,
+    @InjectModel(InboundMessage.name)
+    private readonly messages: Model<InboundMessage>,
   ) {}
 
   /**
-   * Stores each message once. A repeat delivery of the same wamid is a no-op
-   * (ON CONFLICT DO NOTHING), so Meta's retries never create duplicates.
-   * Returns how many new rows were stored.
+   * Stores each message once. An atomic upsert keyed by wamid with $setOnInsert
+   * means a repeat delivery of the same message changes nothing, so Meta's
+   * retries never create duplicates. Returns how many new messages were stored.
    */
   async ingest(payload: WebhookPayload, ownPhoneNumberId: string): Promise<number> {
     let stored = 0;
@@ -29,23 +29,24 @@ export class InboxService {
           (value.contacts ?? []).map((c) => [c.wa_id, c.profile?.name ?? null]),
         );
         for (const m of value.messages ?? []) {
-          const result = await this.messages
-            .createQueryBuilder()
-            .insert()
-            .into(InboundMessage)
-            .values({
-              wamid: m.id,
-              waId: m.from,
-              profileName: names.get(m.from) ?? null,
-              type: m.type,
-              body: m.text?.body ?? null,
-              payload: m,
-            })
-            .orIgnore()
-            .returning('id')
-            .execute();
-          // RETURNING yields a row only when the insert happened (not on a duplicate wamid).
-          if (Array.isArray(result.raw) && result.raw.length > 0) stored++;
+          const result = await this.messages.updateOne(
+            { wamid: m.id },
+            {
+              $setOnInsert: {
+                wamid: m.id,
+                waId: m.from,
+                profileName: names.get(m.from) ?? null,
+                type: m.type,
+                body: m.text?.body ?? null,
+                payload: m,
+                status: 'received',
+                receivedAt: new Date(),
+                processedAt: null,
+              },
+            },
+            { upsert: true },
+          );
+          if (result.upsertedCount > 0) stored++;
         }
       }
     }

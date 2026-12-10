@@ -18,10 +18,10 @@ WhatsApp user
 Meta Cloud API ──webhook POST (signed)──► NestJS app
                                            │ 1. verify X-Hub-Signature-256
                                            │ 2. validate payload (zod)
-                                           │ 3. INSERT inbound_messages ON CONFLICT (wamid) DO NOTHING
+                                           │ 3. upsert inbound_messages by wamid ($setOnInsert)
                                            │ 4. return 200 immediately
                                            ▼
-                                      Postgres (inbox table = the queue)
+                                      MongoDB (inbound_messages = the queue)
                                            │
                               worker (NOT BUILT YET) claims 'received' rows
                                  ├─ voice → speech-to-text
@@ -36,7 +36,8 @@ Meta Cloud API ──webhook POST (signed)──► NestJS app
 Design choices and why:
 
 - **Persist first, process later (inbox pattern).** Meta retries deliveries that are not acknowledged quickly and can deliver the same message twice. A unique `wamid` makes duplicates harmless, and the stored row survives a crash.
-- **Postgres as the queue** (claim rows with `FOR UPDATE SKIP LOCKED`). Avoids running Redis for a pilot. Move to BullMQ only if throughput demands it.
+- **MongoDB as the queue.** The worker claims the oldest `received` message with an atomic `findOneAndUpdate({status:'received'} → 'processing')`, so two workers never take the same message. Avoids running Redis for a pilot. Move to BullMQ only if throughput demands it.
+- **Document model.** A vendor and its listings are one document (listings embedded), because they are always read together and a vendor has few of them. Inbound messages and search events are separate, append-heavy collections.
 - **One outbound message per search** (all 3 results in one text) to stay inside Meta's free service allowance and cut cost.
 - **No self-hosted LLM.** At pilot volume a hosted API costs less than a GPU.
 
@@ -45,7 +46,7 @@ Design choices and why:
 | Concern | Choice |
 |---|---|
 | Framework | NestJS 12 (ESM, Express adapter), TypeScript strict |
-| DB | PostgreSQL (+ `pgvector` when search is built) via TypeORM, hand-written SQL migrations |
+| DB | MongoDB via Mongoose (`@nestjs/mongoose`); schema-level unique and partial indexes |
 | Config | `@nestjs/config` + zod; boot fails if any required variable is missing |
 | Rate limiting | `@nestjs/throttler` (60/min per IP globally; webhook and health exempt) |
 | Tests | Vitest + supertest |
@@ -60,14 +61,14 @@ src/
   app.module.ts                config, throttler, TypeORM, modules
   config/env.ts                zod schema for all env vars
   database/
-    migrations/…initial.ts     schema
-    migrate.ts                 release-step migration runner
+    schemas.ts                 Vendor (embedded listings) and SearchEvent schemas
+    vendors.module.ts          registers them so indexes build at boot
   whatsapp/
     whatsapp.controller.ts     GET verify handshake, POST signed delivery
     signature.guard.ts         HMAC-SHA256 check, constant-time compare
     webhook.schema.ts          zod schema of Meta's payload
     inbox.service.ts           idempotent persist of inbound messages
-    inbound-message.entity.ts
+    inbound-message.schema.ts
     whatsapp-client.service.ts outbound text via Graph API
   health/health.controller.ts  /health (liveness), /ready (DB)
 docs/TECHNICAL.md              this file
@@ -75,16 +76,17 @@ docs/TECHNICAL.md              this file
 
 ## 5. Data model
 
-All timestamps are `timestamptz` (UTC). Money is integer **kobo**, never floats.
+Timestamps are BSON dates (UTC). Money is integer **kobo** (JS safe integers, validated), never floats.
 
-| Table | Purpose | Key points |
+| Collection | Purpose | Key points |
 |---|---|---|
-| `inbound_messages` | Inbox of every WhatsApp message | `wamid` UNIQUE; `status` received → processing → done / failed; raw `payload` jsonb |
-| `vendors` | One row per vendor | `wa_id` UNIQUE; `status` active / paused / removed |
-| `listings` | What a vendor sells | `price_min_kobo` / `price_max_kobo` bigint (arrive as strings via `pg`); `available`, `confirmed_at` for freshness |
-| `search_events` | Every buyer search | `result_count = 0` rows (partial index) are the missed-demand log |
+| `inbound_messages` | Inbox of every WhatsApp message | `wamid` unique index; `status` received → processing → done / failed; index `(status, receivedAt)` for the worker; raw `payload` kept |
+| `vendors` | One doc per vendor, listings embedded | `waId` unique; `status` active / paused / removed; each listing has `description`, `priceMinKobo`, `priceMaxKobo`, `available`, `confirmedAt` (freshness) |
+| `search_events` | Every buyer search | partial index on `createdAt` where `resultCount = 0`: these are the missed-demand log |
 
-Added when search is built: an `embedding vector(N)` column on `listings` plus an HNSW index. `N` depends on the embedding model chosen (see §10), so it is deliberately not guessed here. Also to add: `lead_links` (tracked redirects), `subscriptions`, `consents`.
+Indexes are declared in the schemas and built at boot (`autoIndex: true`), which is fine at pilot scale. When the collections grow, turn `autoIndex` off and build indexes as a release step.
+
+**Vector search (not built).** Listing embeddings need a model choice first (it fixes the dimension). Two real options: MongoDB Atlas Vector Search (managed; check the free tier's limits and that your plan supports it), or, for a pilot of a few thousand listings, store the embedding array on each listing and rank candidates in the app after filtering by category and area. A self-hosted `mongod` does not provide Atlas Vector Search by default, so verify before choosing it. Also to add: `lead_links` (tracked redirects), `subscriptions`, `consents`.
 
 ## 6. WhatsApp setup (Meta Cloud API)
 
@@ -110,7 +112,7 @@ All variables are required (except `NODE_ENV`, `PORT`). The app exits at boot if
 
 | Variable | Notes |
 |---|---|
-| `DATABASE_URL` | Postgres URL |
+| `MONGODB_URI` | `mongodb://` or `mongodb+srv://` URI including the database name |
 | `WHATSAPP_VERIFY_TOKEN` | ≥16 chars, your own random value |
 | `WHATSAPP_APP_SECRET` | ≥16 chars, from App settings > Basic |
 | `WHATSAPP_ACCESS_TOKEN` | permanent system-user token |
@@ -124,17 +126,16 @@ Secrets come from the environment or a secret manager. `.env` is git-ignored.
 ```bash
 pnpm install
 cp .env.example .env     # fill in
-createdb sabimarket      # your own Postgres credentials
-pnpm build && pnpm db:migrate
+# MongoDB: Atlas free cluster, or a local mongod; put its URI in MONGODB_URI
 pnpm start:dev
 curl localhost:3000/health   # {"status":"ok"}
-curl localhost:3000/ready    # {"status":"ok"} when the DB is reachable
+curl localhost:3000/ready    # {"status":"ok"} when MongoDB answers a ping
 ```
 
 Verify the handshake:
 `curl "localhost:3000/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=<token>&hub.challenge=123"` returns `123`.
 
-Migrations are a **release step**, not run at boot, so several instances never race.
+There are no SQL migrations. Schema changes are code changes; backfill existing documents with a one-off script when a field becomes required.
 
 ## 9. Security
 
@@ -143,7 +144,8 @@ Implemented:
 - Webhook POST is rejected (401) without a valid HMAC-SHA256 signature over the **raw** body; comparison is constant-time. Verify token is also compared in constant time.
 - Payload validated with zod (sender id format, size limits); malformed signed payloads get 400.
 - Events addressed to a different phone number id are ignored.
-- Idempotent ingest: duplicates cannot create rows.
+- Idempotent ingest: duplicates cannot create documents (atomic upsert on a unique `wamid`).
+- Mongo operators are only ever built from validated fields, never from raw request objects, so operator injection (`{"$ne": ...}`) is not possible.
 - Config fails closed; no default secrets anywhere.
 - Logs are JSON, contain counts and status codes only, never message text, phone numbers or tokens.
 - Outbound client validates recipient and length, uses a 10 s timeout, never logs the token.
@@ -166,7 +168,7 @@ To do with the features that need them:
 | Vendor onboarding conversation | Needs LLM | LLM provider + API key |
 | Voice notes | Needs STT | STT provider + key, tested on real Uyo Pidgin |
 | Photo search | Needs vision model | same LLM provider |
-| Vector search | Needs embeddings | embedding model choice fixes the vector dimension |
+| Vector search | Needs embeddings | embedding model choice; Atlas Vector Search vs in-app ranking (§5) |
 | Lead tracking (`lead_links`, redirect endpoint) | Buildable now | - |
 | Freshness ("still available?" template) | Needs Meta template approval | approved template |
 | Billing | Needs Paystack or Flutterwave account | account + keys |
@@ -180,7 +182,7 @@ Suggested LLM tests before choosing: 20 real Uyo photos, 20 Pidgin voice notes, 
 
 Model and Meta prices change and were not all verified; treat as order of magnitude.
 
-- Hosting: one small VPS with Postgres, or an existing server.
+- Hosting: one small VPS with MongoDB, or an existing server.
 - Messages: keep one outbound message per search. The weekly template pings are the main cost driver if Meta bills them as marketing.
 - Models: hosted API, small multimodal model. Measure real token use before budgeting.
 - Roughly ₦10,000 to ₦60,000 per month for about 1,000 searches and 100 vendors was the earlier estimate; revisit after measuring.
@@ -188,12 +190,13 @@ Model and Meta prices change and were not all verified; treat as order of magnit
 ## 12. Testing
 
 - `pnpm test`: unit and controller tests (signature accept/reject, verify handshake, malformed payload, env fail-closed). Test doubles live only in `*.spec.ts`.
-- **Not yet tested against a real Postgres**: the migration and `InboxService` SQL (insert, duplicate wamid returns 0 stored). Run `pnpm db:migrate` on a real database and add an integration test before the pilot.
+- `InboxService` is tested against a **real MongoDB** (`mongodb-memory-server`, downloads a `mongod` binary on first run): insert, duplicate delivery, 5 concurrent duplicates, wrong phone number id.
+- Not yet tested: the Vendor and SearchEvent schemas (no code uses them yet) and the app booting against your real cluster. Check `/ready` once `MONGODB_URI` is set.
 - Before pilot: send real WhatsApp messages end to end, replay the same delivery twice, and send a tampered body.
 
 ## 13. Operations
 
 - `NODE_ENV=production`, `pnpm build`, `node dist/main.js`, behind HTTPS reverse proxy (Caddy or nginx). If proxied, set Express `trust proxy` so rate limits see client IPs.
 - `GET /health` for liveness, `GET /ready` for readiness.
-- Back up Postgres daily; the vendor and listing data is the asset.
+- Back up MongoDB daily (Atlas backups or `mongodump`); the vendor and listing data is the asset. Use a database user limited to this one database.
 - Keep a pre-recorded demo and a web-chat fallback for the hackathon in case WhatsApp setup fails on the day.

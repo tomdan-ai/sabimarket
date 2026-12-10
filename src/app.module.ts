@@ -2,24 +2,24 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
-import { TypeOrmModule } from '@nestjs/typeorm';
+import { MongooseModule } from '@nestjs/mongoose';
 import { envSchema, type Env } from './config/env.js';
 import { HealthController } from './health/health.controller.js';
+import { VendorsModule } from './database/vendors.module.js';
 import { WhatsappModule } from './whatsapp/whatsapp.module.js';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, validationSchema: envSchema }),
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: 60 }] }),
-    TypeOrmModule.forRootAsync({
+    MongooseModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>) => ({
-        type: 'postgres' as const,
-        url: config.get('DATABASE_URL', { infer: true }),
-        autoLoadEntities: true,
-        synchronize: false,
+        uri: config.get('MONGODB_URI', { infer: true }),
+        autoIndex: true,
       }),
     }),
+    VendorsModule,
     WhatsappModule,
   ],
   controllers: [HealthController],

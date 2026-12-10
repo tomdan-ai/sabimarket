@@ -9,7 +9,7 @@ import { SignatureGuard } from './signature.guard.js';
 import { WhatsappController } from './whatsapp.controller.js';
 
 const env = {
-  DATABASE_URL: 'postgres://u:p@localhost:5432/test',
+  MONGODB_URI: 'mongodb://localhost:27017/test',
   WHATSAPP_VERIFY_TOKEN: 'verify-token-1234567890',
   WHATSAPP_APP_SECRET: 'app-secret-1234567890',
   WHATSAPP_ACCESS_TOKEN: 'token',
