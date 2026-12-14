@@ -15,6 +15,11 @@ const env = {
   WHATSAPP_ACCESS_TOKEN: 'token',
   WHATSAPP_PHONE_NUMBER_ID: '1234567890',
   WHATSAPP_GRAPH_API_VERSION: 'v23.0',
+  OPENAI_API_KEY: 'test-key-0123456789abcdef',
+  AI_TEXT_MODEL: 'test-model',
+  AI_VISION_MODEL: 'test-model',
+  AI_TRANSCRIBE_MODEL: 'test-stt',
+  PUBLIC_BASE_URL: 'https://example.test',
 };
 
 const sign = (body: string, secret = env.WHATSAPP_APP_SECRET) =>

@@ -23,7 +23,7 @@ Meta Cloud API ──webhook POST (signed)──► NestJS app
                                            ▼
                                       MongoDB (inbound_messages = the queue)
                                            │
-                              worker (NOT BUILT YET) claims 'received' rows
+                              InboxWorker claims 'received' rows (atomic, retried, poison → failed)
                                  ├─ voice → speech-to-text
                                  ├─ photo → vision model → description
                                  ├─ text  → intent model (register / search / other)
@@ -70,6 +70,12 @@ src/
     inbox.service.ts           idempotent persist of inbound messages
     inbound-message.schema.ts
     whatsapp-client.service.ts outbound text via Graph API
+  ai/                          OpenAI wrapper: classify (strict JSON schema, zod-validated), describeImage, transcribe
+  bot/
+    inbox-worker.service.ts    polling worker: claim, 3 attempts, stale-lock recovery, fallback reply
+    conversation.service.ts    consent notice, DELETE MY DATA, text/voice/photo → text, intent routing, replies
+    vendors.service.ts         register (retry-safe), text search + ranking, tracked links, erase
+    leads.controller.ts        GET /l/:token → count click → 302 to wa.me/<vendor>
   health/health.controller.ts  /health (liveness), /ready (DB)
 docs/TECHNICAL.md              this file
 ```
@@ -106,6 +112,10 @@ Twilio (only if Meta direct is impossible): billing is on top of Meta's fees; tr
 - Outside it, only **approved templates** may be sent (the weekly "still available?" ping).
 - Replies to Nigerian users and templates are billed per Meta's rate card. Sources conflicted on exact rates, so **check Meta's official pricing page** before budgeting.
 
+## 6b. AI providers
+
+OpenAI and Groq are both reached through the OpenAI SDK (Groq via its OpenAI-compatible endpoint), so switching is configuration only. A common split is Groq for speech-to-text and OpenAI for photos. OpenAI enforces the output schema; Groq is asked for JSON with the schema in the prompt. In both cases the result is validated with zod and a malformed response is treated as a failure and retried. Not yet verified against either live API; test with real Pidgin sentences, voice notes and photos before the pilot.
+
 ## 7. Configuration
 
 All variables are required (except `NODE_ENV`, `PORT`). The app exits at boot if any is missing or malformed.
@@ -118,6 +128,11 @@ All variables are required (except `NODE_ENV`, `PORT`). The app exits at boot if
 | `WHATSAPP_ACCESS_TOKEN` | permanent system-user token |
 | `WHATSAPP_PHONE_NUMBER_ID` | digits; events for other numbers are ignored |
 | `WHATSAPP_GRAPH_API_VERSION` | e.g. `v23.0`; copy the current one from Meta's dashboard |
+| `AI_TEXT_PROVIDER`, `AI_VISION_PROVIDER`, `AI_TRANSCRIBE_PROVIDER` | `openai` or `groq`, chosen per task (default `openai`) |
+| `AI_TEXT_MODEL`, `AI_VISION_MODEL`, `AI_TRANSCRIBE_MODEL` | model ids on the chosen provider; the vision model must accept images. Check each provider's current model list |
+| `OPENAI_API_KEY`, `GROQ_API_KEY` | a key is required only for providers that are selected |
+| `PUBLIC_BASE_URL` | public https origin without trailing slash; used in tracked links |
+| `WORKER_ENABLED` | `false` runs the webhook only |
 
 Secrets come from the environment or a secret manager. `.env` is git-ignored.
 
@@ -182,12 +197,12 @@ To do with the features that need them:
 |---|---|---|
 | Scaffold, config, schema, signed webhook, inbox, health | Done | - |
 | Meta app + number + token + webhook registration | **You** | Needs your Meta account and a number |
-| Inbox worker (claim with `SKIP LOCKED`, retries, dead-letter, per-sender limit) | Next, no external dependency | - |
-| Vendor onboarding conversation | Needs LLM | LLM provider + API key |
-| Voice notes | Needs STT | STT provider + key, tested on real Uyo Pidgin |
-| Photo search | Needs vision model | same LLM provider |
-| Vector search | Needs embeddings | embedding model choice; Atlas Vector Search vs in-app ranking (§5) |
-| Lead tracking (`lead_links`, redirect endpoint) | Buildable now | - |
+| Inbox worker (atomic claim, 3 attempts, stale-lock retry, failed state, per-sender limit) | Done, tested on real MongoDB | - |
+| Vendor onboarding + search conversation | Built; AI calls **untested against the real OpenAI API** | `OPENAI_API_KEY` in `.env` |
+| Voice notes (OpenAI transcription) | Built, untested; accuracy on Uyo Pidgin unknown | key + real voice notes |
+| Photo search (vision model describes the photo, then text search) | Built, untested | key + real photos |
+| Search | Built as MongoDB text search over LLM-extracted keywords (no embeddings) | upgrade to embeddings only if quality is poor |
+| Lead tracking (`lead_links`, `/l/:token`) | Done | - |
 | Freshness ("still available?" template) | Needs Meta template approval | approved template |
 | Billing | Needs Paystack or Flutterwave account | account + keys |
 | Admin page + missed-demand view | Buildable after auth | - |

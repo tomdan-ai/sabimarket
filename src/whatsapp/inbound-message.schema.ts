@@ -29,6 +29,13 @@ export class InboundMessage {
   @Prop({ type: String, enum: INBOUND_STATUSES, default: 'received' })
   status: InboundStatus;
 
+  @Prop({ type: Number, default: 0 })
+  attempts: number;
+
+  /** Set when a worker claims the message; a stale lock means the worker died. */
+  @Prop({ type: Date, default: null })
+  lockedAt: Date | null;
+
   @Prop({ type: Date, default: () => new Date() })
   receivedAt: Date;
 

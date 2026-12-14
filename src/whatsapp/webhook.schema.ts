@@ -22,6 +22,16 @@ const change = z.object({
       metadata: z.object({ phone_number_id: z.string() }).optional(),
       contacts: z.array(contact).optional(),
       messages: z.array(message).optional(),
+      statuses: z
+        .array(
+          z
+            .object({
+              status: z.string(),
+              errors: z.array(z.object({ code: z.number(), title: z.string().optional() }).passthrough()).optional(),
+            })
+            .passthrough(),
+        )
+        .optional(),
     })
     .passthrough(),
 });

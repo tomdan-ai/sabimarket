@@ -5,7 +5,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { MongooseModule } from '@nestjs/mongoose';
 import { envSchema, type Env } from './config/env.js';
 import { HealthController } from './health/health.controller.js';
-import { VendorsModule } from './database/vendors.module.js';
+import { BotModule } from './bot/bot.module.js';
 import { WhatsappModule } from './whatsapp/whatsapp.module.js';
 
 @Module({
@@ -19,8 +19,8 @@ import { WhatsappModule } from './whatsapp/whatsapp.module.js';
         autoIndex: true,
       }),
     }),
-    VendorsModule,
     WhatsappModule,
+    BotModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

@@ -25,6 +25,15 @@ export class InboxService {
         if (change.field !== 'messages') continue;
         const { value } = change;
         if (value.metadata?.phone_number_id !== ownPhoneNumberId) continue;
+        for (const st of value.statuses ?? []) {
+          if (st.status === 'failed') {
+            // Error codes only: no recipient ids or message content in logs.
+            this.logger.warn('WhatsApp reported a failed delivery', {
+              codes: (st.errors ?? []).map((e) => e.code),
+              title: st.errors?.[0]?.title,
+            });
+          }
+        }
         const names = new Map(
           (value.contacts ?? []).map((c) => [c.wa_id, c.profile?.name ?? null]),
         );
@@ -40,6 +49,8 @@ export class InboxService {
                 body: m.text?.body ?? null,
                 payload: m,
                 status: 'received',
+                attempts: 0,
+                lockedAt: null,
                 receivedAt: new Date(),
                 processedAt: null,
               },
