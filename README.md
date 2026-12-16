@@ -19,6 +19,8 @@ use the ngrok HTTPS URL with `/webhooks/whatsapp` appended. See
 
 Checks: `pnpm test`, `pnpm lint`, `pnpm build`. Liveness `GET /health`, readiness `GET /ready`.
 
+The root route serves the SabiMarket landing page. Its WhatsApp links, chat illustrations and motion script are in `public/`; update the links in `public/index.html` if the bot number changes.
+
 ## Status
 
 Built and tested: config validation, MongoDB schemas (Mongoose), signed WhatsApp webhook (verify handshake, HMAC signature check, dedupe by message id, durable inbox), outbound text client, health endpoints.

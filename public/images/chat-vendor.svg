@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="330" viewBox="0 0 480 330" fill="none">
+  <rect x="1" y="1" width="478" height="328" rx="18" fill="#FFF" stroke="#E3E8DE" stroke-width="2"/>
+  <path d="M19 1h442a18 18 0 0 1 18 18v48H1V19A18 18 0 0 1 19 1Z" fill="#174C39"/>
+  <circle cx="37" cy="34" r="17" fill="#E7D7C2"/>
+  <path d="M27 39h20l-2-12H29l-2 12Z" fill="#A57148"/>
+  <path d="m25 39 5-7h14l5 7H25Z" fill="#C38B54"/>
+  <text x="65" y="31" fill="#FFF" font-family="Arial,sans-serif" font-size="14" font-weight="700">SabiMarket</text>
+  <text x="65" y="48" fill="#C5D8C8" font-family="Arial,sans-serif" font-size="10">online</text>
+  <circle cx="444" cy="34" r="2" fill="#D4E1D2"/>
+  <circle cx="454" cy="34" r="2" fill="#D4E1D2"/>
+  <circle cx="464" cy="34" r="2" fill="#D4E1D2"/>
+  <rect x="177" y="76" width="126" height="20" rx="10" fill="#E9EDE3"/>
+  <text x="240" y="90" text-anchor="middle" fill="#738072" font-family="Arial,sans-serif" font-size="9">TODAY</text>
+  <path d="M25 108h310a11 11 0 0 1 11 11v56a11 11 0 0 1-11 11H50l-13 9v-9H25a11 11 0 0 1-11-11v-56a11 11 0 0 1 11-11Z" fill="#F0F1EA"/>
+  <text x="35" y="132" fill="#293A30" font-family="Arial,sans-serif" font-size="12">I sell fresh tomatoes around</text>
+  <text x="35" y="149" fill="#293A30" font-family="Arial,sans-serif" font-size="12">Itam Market, ₦2,000 a basket.</text>
+  <text x="292" y="170" fill="#8A978B" font-family="Arial,sans-serif" font-size="8">09:18</text>
+  <path d="M143 197h310a11 11 0 0 1 11 11v69a11 11 0 0 1-11 11H166l-13 9v-9h-10a11 11 0 0 1-11-11v-69a11 11 0 0 1 11-11Z" fill="#DDEBCF"/>
+  <text x="155" y="222" fill="#293A30" font-family="Arial,sans-serif" font-size="12">You're listed! Buyers searching</text>
+  <text x="155" y="239" fill="#293A30" font-family="Arial,sans-serif" font-size="12">for tomatoes can now find you.</text>
+  <text x="155" y="260" fill="#54744E" font-family="Arial,sans-serif" font-size="10" font-weight="700">Send another item anytime.</text>
+  <text x="418" y="276" fill="#71866A" font-family="Arial,sans-serif" font-size="8">09:18  ✓✓</text>
+  <rect x="16" y="297" width="448" height="19" rx="9.5" fill="#F5F6F1"/>
+  <circle cx="32" cy="306.5" r="5" stroke="#849083" stroke-width="1.3"/>
+  <path d="m35.5 310 3.5 3.5" stroke="#849083" stroke-width="1.3" stroke-linecap="round"/>
+  <text x="52" y="310" fill="#9AA399" font-family="Arial,sans-serif" font-size="9">Message</text>
+  <circle cx="446" cy="306.5" r="7" fill="#2C7550"/>
+  <path d="M443.5 306.5h5m-2.5-2.5v5" stroke="#FFF" stroke-width="1.2" stroke-linecap="round"/>
+</svg>
