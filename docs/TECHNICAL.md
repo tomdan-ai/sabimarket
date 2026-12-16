@@ -166,7 +166,7 @@ The callback must use the current tunnel URL. If you change the app's port from 
 Verify the handshake:
 `curl "localhost:3000/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=<token>&hub.challenge=123"` returns `123`.
 
-The webhook currently stores inbound messages; automated replies and inbox processing are not implemented yet.
+The webhook stores inbound messages in MongoDB, and `InboxWorker` processes them in the background when `WORKER_ENABLED=true`. Automated replies require valid Meta Cloud API and AI provider credentials.
 
 There are no SQL migrations. Schema changes are code changes; backfill existing documents with a one-off script when a field becomes required.
 
@@ -186,7 +186,7 @@ Implemented:
 To do with the features that need them:
 
 - Treat all message text and **photo/voice content as untrusted input to the LLM** (prompt injection): the model's output may only select an intent and fill typed fields, and never triggers actions directly. Validate its JSON with zod before use.
-- Per-sender rate limit in the worker (a flood of messages from one number must not run up model costs).
+- External AI calls and media content must be validated end to end with real provider credentials and representative Uyo text, voice notes and photos.
 - Admin page behind real authentication (`@nestjs/authentication`), never a shared password in code.
 - Nigeria Data Protection Act: collect only what is needed (wa_id, optional name, listing details), record consent at first contact, provide a "delete my data" command, and keep retention short for raw payloads, voice notes and photos.
 - Tracked-link redirects must only redirect to `wa.me` links built server-side from stored vendor ids, never to a user-supplied URL.
@@ -202,7 +202,7 @@ To do with the features that need them:
 | Voice notes (OpenAI transcription) | Built, untested; accuracy on Uyo Pidgin unknown | key + real voice notes |
 | Photo search (vision model describes the photo, then text search) | Built, untested | key + real photos |
 | Search | Built as MongoDB text search over LLM-extracted keywords (no embeddings) | upgrade to embeddings only if quality is poor |
-| Lead tracking (`lead_links`, `/l/:token`) | Done | - |
+| Lead tracking (`lead_links`, `/l/:token`) | Redirect endpoint exists; bot replies currently use direct `wa.me` links | Wire generated links into buyer replies before relying on lead counts |
 | Freshness ("still available?" template) | Needs Meta template approval | approved template |
 | Billing | Needs Paystack or Flutterwave account | account + keys |
 | Admin page + missed-demand view | Buildable after auth | - |

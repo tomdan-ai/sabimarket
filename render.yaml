@@ -1,0 +1,46 @@
+services:
+  - type: web
+    name: sabimarket
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: pnpm install && pnpm run build
+    startCommand: pnpm run start:prod
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: WHATSAPP_ACCESS_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_GRAPH_API_VERSION
+        value: v25.0
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: AI_TEXT_PROVIDER
+        value: groq
+      - key: AI_VISION_PROVIDER
+        value: groq
+      - key: AI_TRANSCRIBE_PROVIDER
+        value: groq
+      - key: AI_TEXT_MODEL
+        value: llama-3.3-70b-versatile
+      - key: AI_VISION_MODEL
+        value: llama-3.2-90b-vision-preview
+      - key: AI_TRANSCRIBE_MODEL
+        value: whisper-large-v3-turbo
+      - key: GROQ_API_KEY
+        sync: false
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: WORKER_ENABLED
+        value: true
+    healthCheckPath: /health

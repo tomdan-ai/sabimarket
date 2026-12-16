@@ -21,7 +21,10 @@ Checks: `pnpm test`, `pnpm lint`, `pnpm build`. Liveness `GET /health`, readines
 
 The root route serves the SabiMarket landing page. Its WhatsApp links, chat illustrations and motion script are in `public/`; update the links in `public/index.html` if the bot number changes.
 
+For production deployment, follow [docs/RENDER.md](docs/RENDER.md). SabiMarket runs as a Render Web Service (not a Static Site) so the same process can serve the page, receive WhatsApp webhooks, and process the inbox.
+
 ## Status
 
-Built and tested: config validation, MongoDB schemas (Mongoose), signed WhatsApp webhook (verify handshake, HMAC signature check, dedupe by message id, durable inbox), outbound text client, health endpoints.
-Not built yet (needs decisions/keys, see docs §10): inbox worker, speech-to-text, LLM intent/vision, search ranking, vendor onboarding flow, lead tracking, billing.
+Implemented: config validation, MongoDB schemas (Mongoose), signed WhatsApp webhook (verify handshake, HMAC signature check, deduplicated inbox), inbox worker with retries, vendor registration and text search, AI text/voice/photo processing, outbound WhatsApp client, health endpoints, and landing page.
+
+Needs real credentials and end-to-end validation: Meta Cloud API setup, MongoDB connection, and AI provider/model configuration. Billing and an admin/missed-demand dashboard are not implemented. See [docs/TECHNICAL.md](docs/TECHNICAL.md) for status and [docs/RENDER.md](docs/RENDER.md) for deployment steps.
