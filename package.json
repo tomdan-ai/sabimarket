@@ -14,7 +14,7 @@
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
-    "tunnel": "ngrok http 3000",
+    "tunnel": "ngrok http --url=destined-daring-feline.ngrok-free.app 3000",
     "lint": "oxlint --type-aware src/ test/",
     "test": "vitest run",
     "test:watch": "vitest",

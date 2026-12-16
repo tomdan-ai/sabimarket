@@ -19,7 +19,28 @@ export class WhatsappClient {
   async sendText(toWaId: string, body: string): Promise<{ wamid: string }> {
     if (!/^\d{5,20}$/.test(toWaId)) throw new Error('Invalid recipient');
     if (body.length === 0 || body.length > 4096) throw new Error('Invalid message length');
+    return this.postMessage({
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to: toWaId,
+      type: 'text',
+      text: { body, preview_url: false },
+    });
+  }
 
+  /** Sends a product image by WhatsApp media ID. */
+  async sendImage(toWaId: string, mediaId: string, caption?: string): Promise<{ wamid: string }> {
+    if (!/^\d{5,20}$/.test(toWaId)) throw new Error('Invalid recipient');
+    return this.postMessage({
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to: toWaId,
+      type: 'image',
+      image: { id: mediaId, ...(caption ? { caption: caption.slice(0, 1024) } : {}) },
+    });
+  }
+
+  private async postMessage(payload: Record<string, unknown>): Promise<{ wamid: string }> {
     const version = this.config.get('WHATSAPP_GRAPH_API_VERSION', { infer: true });
     const phoneId = this.config.get('WHATSAPP_PHONE_NUMBER_ID', { infer: true });
     const res = await fetch(`${this.origin}/${version}/${phoneId}/messages`, {
@@ -28,13 +49,7 @@ export class WhatsappClient {
         Authorization: `Bearer ${this.config.get('WHATSAPP_ACCESS_TOKEN', { infer: true })}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        messaging_product: 'whatsapp',
-        recipient_type: 'individual',
-        to: toWaId,
-        type: 'text',
-        text: { body, preview_url: false },
-      }),
+      body: JSON.stringify(payload),
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) {

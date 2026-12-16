@@ -28,6 +28,10 @@ export class Listing {
   /** The inbound message that created this listing; makes registration retry-safe. */
   @Prop({ type: String, required: true })
   sourceWamid: string;
+
+  /** WhatsApp media ID for a product photo, if the vendor sent one. */
+  @Prop({ type: String })
+  imageMediaId?: string;
 }
 export const ListingSchema = SchemaFactory.createForClass(Listing);
 

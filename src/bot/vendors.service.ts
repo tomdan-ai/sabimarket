@@ -13,10 +13,12 @@ import {
 
 export interface SearchHit {
   vendorName: string;
+  waId: string;
   area: string | null;
   description: string;
   priceMinKobo: number | null;
   priceMaxKobo: number | null;
+  imageMediaId: string | null;
   link: string;
 }
 
@@ -37,16 +39,26 @@ export class VendorsService {
   ) {}
 
   /** Registers (or adds a listing for) a vendor. Safe to retry: a listing is keyed by its source wamid. */
-  async register(waId: string, profileName: string | null, intent: Intent, wamid: string): Promise<void> {
+  async register(
+    waId: string,
+    profileName: string | null,
+    intent: Intent,
+    wamid: string,
+    imageMediaId?: string | null,
+  ): Promise<void> {
     const set: Record<string, string> = {};
-    const name = clean(intent.vendorName ?? profileName, 80);
-    if (name) set.name = name;
+    const explicitName = clean(intent.vendorName, 80);
+    const fallbackName = clean(profileName, 80);
+    if (explicitName) set.name = explicitName;
     if (intent.area) set.area = clean(intent.area, 80);
     if (intent.category) set.category = clean(intent.category, 60);
 
     await this.vendors.updateOne(
       { waId },
-      { $setOnInsert: { waId, status: 'active', listings: [] }, ...(Object.keys(set).length ? { $set: set } : {}) },
+      {
+        $setOnInsert: { waId, status: 'active', listings: [], ...(!explicitName && fallbackName ? { name: fallbackName } : {}) },
+        ...(Object.keys(set).length ? { $set: set } : {}),
+      },
       { upsert: true },
     );
 
@@ -60,6 +72,7 @@ export class VendorsService {
     if (intent.priceMinNaira !== null) listing.priceMinKobo = intent.priceMinNaira * 100;
     if (intent.priceMaxNaira !== null) listing.priceMaxKobo = intent.priceMaxNaira * 100;
     else if (intent.priceMinNaira !== null) listing.priceMaxKobo = intent.priceMinNaira * 100;
+    if (imageMediaId) listing.imageMediaId = imageMediaId;
 
     await this.vendors.updateOne(
       {
@@ -92,21 +105,29 @@ export class VendorsService {
       const maxKobo = intent.priceMaxNaira !== null ? intent.priceMaxNaira * 100 : null;
       const wantedArea = intent.area?.toLowerCase();
       const ranked = candidates
-        .map((v) => {
-          const listing = pickListing(v.listings, terms, maxKobo);
-          return listing ? { v, listing, boost: wantedArea && v.area?.toLowerCase().includes(wantedArea) ? 1 : 0 } : null;
+        .flatMap((v) => {
+          const boost = wantedArea && v.area?.toLowerCase().includes(wantedArea) ? 1 : 0;
+          return v.listings
+            .filter((l) => l.available && (maxKobo === null || l.priceMinKobo === undefined || l.priceMinKobo <= maxKobo))
+            .map((l) => {
+              const hay = `${l.description} ${l.keywords.join(' ')}`.toLowerCase();
+              const hits = terms.filter((t) => hay.includes(t)).length;
+              return { v, listing: l, boost, hits, hasImage: l.imageMediaId ? 1 : 0 };
+            })
+            .filter((x) => x.hits > 0);
         })
-        .filter((x): x is NonNullable<typeof x> => x !== null)
-        .sort((a, b) => b.boost - a.boost || b.v.score - a.v.score)
+        .sort((a, b) => b.hasImage - a.hasImage || b.boost - a.boost || b.hits - a.hits || b.v.score - a.v.score)
         .slice(0, RESULTS);
 
       hits = await Promise.all(
         ranked.map(async ({ v, listing }) => ({
           vendorName: clean(v.name, 60) || 'Vendor',
+          waId: v.waId,
           area: v.area ? clean(v.area, 60) : null,
           description: clean(listing.description, 120),
           priceMinKobo: listing.priceMinKobo ?? null,
           priceMaxKobo: listing.priceMaxKobo ?? null,
+          imageMediaId: listing.imageMediaId ?? null,
           link: await this.createLink(v._id, buyerWaId),
         })),
       );
@@ -128,6 +149,13 @@ export class VendorsService {
   }
 
   /** Erases everything stored about this WhatsApp number. */
+  /** Returns a vendor's saved profile (name, area, listing count), or null if not registered. */
+  async findByWaId(waId: string): Promise<{ name?: string; area?: string; listingCount: number } | null> {
+    const v = await this.vendors.findOne({ waId, status: 'active' }).lean<VendorDocument>();
+    if (!v) return null;
+    return { name: v.name, area: v.area, listingCount: v.listings.filter((l) => l.available).length };
+  }
+
   async eraseAll(waId: string): Promise<void> {
     const vendor = await this.vendors.findOne({ waId }, { _id: 1 }).lean();
     if (vendor) await this.leads.deleteMany({ vendorId: vendor._id });

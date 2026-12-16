@@ -48,7 +48,15 @@ describe('bot (real MongoDB, fake AI and WhatsApp)', () => {
       ],
       providers: [
         VendorsService, ConversationService, InboxWorker,
-        { provide: AiService, useValue: { classify, transcribe: vi.fn(), describeImage: vi.fn() } },
+        {
+          provide: AiService,
+          useValue: {
+            classify,
+            transcribe: vi.fn(),
+            describeImage: vi.fn(),
+            generateReply: ({ fallback }: { fallback: string }) => Promise.resolve(fallback),
+          },
+        },
         { provide: WhatsappClient, useValue: { sendText, downloadMedia: vi.fn() } },
       ],
     }).compile();
@@ -86,7 +94,7 @@ describe('bot (real MongoDB, fake AI and WhatsApp)', () => {
     const reply = sendText.mock.calls.at(-1)![1] as string;
     expect(reply).toContain('Ada Hair');
     expect(reply).toContain('₦5,000 - ₦40,000');
-    expect(reply).toMatch(/https:\/\/x\.test\/l\/[A-Za-z0-9_-]{22}/);
+    expect(reply).toContain('https://wa.me/2348011111111');
     expect(await leads.countDocuments()).toBe(1);
     expect(await events.findOne({ resultCount: 1 })).not.toBeNull();
   });
